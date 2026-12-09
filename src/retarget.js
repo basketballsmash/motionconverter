@@ -31,7 +31,8 @@ for (const side of ['left', 'right']) {
       const canonicalLevel = level[0].toUpperCase() + level.slice(1);
       const canonical = `${side}${canonicalFinger}${canonicalLevel}`;
       if (finger === 'thumb') {
-        const vmdLevel = Math.max(0, index - 1);
+        const vmdLevel = { metacarpal: 0, proximal: 1, distal: 2 }[level];
+        if (vmdLevel === undefined) continue;
         humanToMmd[canonical] = `${jpSide}親指${['０','１','２'][vmdLevel]}`;
       } else if (index > 0) {
         humanToMmd[canonical] = `${jpSide}${jpFinger}指${['','１','２','３'][index]}`;
@@ -55,40 +56,112 @@ function sideOf(name) {
   return null;
 }
 
-function sourceHumanBone(rawName, spineState) {
+function sourceFinger(rawName, side) {
   const name = normalize(rawName);
-  const side = sideOf(name);
-  if (/hip|pelvis|waist|center/.test(name)) return 'hips';
-  if (/upperchest/.test(name)) return 'upperChest';
-  if (/chest/.test(name)) return 'chest';
-  if (/spine|torso|abdomen/.test(name)) {
-    const rank = spineState.count++;
-    return rank >= 2 ? 'upperChest' : rank === 1 ? 'chest' : 'spine';
-  }
-  if (/lowerneck|neck/.test(name)) return 'neck';
-  if (/head/.test(name)) return 'head';
-  if (!side) return null;
+  const finger = name.match(/(thumb|index|middle|mid|ring|pinky|little|finger)(\d+|metacarpal|proximal|intermediate|distal)/);
+  if (!finger) return null;
 
-  const finger = name.match(/(thumb|index|middle|mid|ring|pinky|little)(?:hand)?(\d+|metacarpal|proximal|intermediate|distal)/);
-  if (finger) {
-    const level = fingerLevels[finger[2]];
-    if (level !== undefined) {
-      const canonicalKind = finger[1] === 'mid' ? 'Middle' : finger[1] === 'little' ? 'Little' : finger[1][0].toUpperCase() + finger[1].slice(1);
-      const canonicalLevel = finger[2][0].toUpperCase() + finger[2].slice(1);
-      return `${side}${canonicalKind}${canonicalLevel}`;
+  const kinds = { thumb: 'Thumb', index: 'Index', middle: 'Middle', mid: 'Middle', ring: 'Ring', pinky: 'Little', little: 'Little' };
+  let kind = kinds[finger[1]];
+  let level = finger[2];
+  if (finger[1] === 'finger') {
+    const digits = level.match(/\d/g) || [];
+    const fingerIndex = Number(digits[0]);
+    kind = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'][fingerIndex];
+    level = digits.length > 1 ? String(Number(digits[1]) + 1) : '1';
+  }
+  if (!kind) return null;
+
+  if (/^thumb$/i.test(kind)) {
+    const levels = { '1': 'Metacarpal', '2': 'Proximal', '3': 'Distal', metacarpal: 'Metacarpal', proximal: 'Proximal', distal: 'Distal' };
+    const thumbLevel = levels[level.toLowerCase()];
+    return thumbLevel ? `${side}Thumb${thumbLevel}` : null;
+  }
+
+  const levels = { '1': 'Proximal', '2': 'Intermediate', '3': 'Distal', proximal: 'Proximal', intermediate: 'Intermediate', distal: 'Distal' };
+  const fingerLevel = levels[level.toLowerCase()];
+  return fingerLevel ? `${side}${kind}${fingerLevel}` : null;
+}
+
+// Match SystemAnimatorOnline's build_rig_map: explicit Mixamo names map to
+// humanoid roles, while less common rigs are assigned from their ordered bones.
+function collectSourceHumanBones(bones) {
+  const mapped = new Map();
+  const spineNames = ['spine', 'chest', 'upperChest'];
+  const armParts = ['UpperArm', 'LowerArm', 'Hand'];
+  const legParts = ['UpperLeg', 'LowerLeg', 'Foot', 'Toes'];
+  const counts = { leftArm: 0, rightArm: 0, leftLeg: 0, rightLeg: 0 };
+  const assign = (role, bone) => { if (role && !mapped.has(role)) mapped.set(role, bone); };
+
+  for (const bone of bones) {
+    const rawName = bone.name || '';
+    const name = normalize(rawName);
+    if (/^j(aim|roll|sec)/i.test(name)) continue;
+
+    // Upstream's built-in Mixamo rig table, including its canonical finger names.
+    if (/mixamorig/i.test(rawName) || /mixamo/i.test(rawName)) {
+      const explicit = sourceHumanBoneByName(name);
+      if (explicit) { assign(explicit, bone); continue; }
+    }
+
+    if (/(hip|waist|pelvis|center)/i.test(name) && !mapped.has('hips')) {
+      assign('hips', bone);
+    } else if (/(waist|spine|chest|torso|abdomen)/i.test(name) || /^ab$/.test(name)) {
+      assign(spineNames.find((role) => !mapped.has(role)), bone);
+    } else if (/neck/i.test(name)) {
+      assign('neck', bone);
+    } else if (/head/i.test(name)) {
+      assign('head', bone);
+    } else {
+      const side = sideOf(name);
+      if (!side) continue;
+
+      const finger = sourceFinger(rawName, side);
+      if (finger && !/twist|share/i.test(name)) {
+        assign(finger, bone);
+      } else if (/shoulder|clavicle/i.test(name)) {
+        assign(`${side}Shoulder`, bone);
+      } else if (/(arm|hand)/i.test(name) && !/twist|share/i.test(name)) {
+        const countKey = `${side}Arm`;
+        const role = armParts[counts[countKey]++];
+        if (role) assign(`${side}${role}`, bone);
+      } else if (/(leg|thigh|shin|calf|foot|toe)/i.test(name) && !/twist|share/i.test(name)) {
+        const countKey = `${side}Leg`;
+        const role = legParts[counts[countKey]++];
+        if (role) assign(`${side}${role}`, bone);
+      }
     }
   }
 
-  if (/shoulder|clavicle|collar/.test(name)) return `${side}Shoulder`;
-  if (/hand|wrist/.test(name)) return `${side}Hand`;
-  if (/forearm|lowerarm|elbow/.test(name)) return `${side}LowerArm`;
-  if (/upperarm|arm/.test(name)) return `${side}UpperArm`;
-  if (/upleg|upperleg|thigh/.test(name)) return `${side}UpperLeg`;
-  if (/lowerleg|shin|calf|knee/.test(name)) return `${side}LowerLeg`;
-  if (/toe/.test(name)) return `${side}Toes`;
-  if (/foot|ankle/.test(name)) return `${side}Foot`;
+  // Some BVHs use a generic skeleton/root label instead of naming the hips.
+  // Use it as the hips track only when no better hips candidate was found.
+  if (!mapped.has('hips')) {
+    const root = bones[0];
+    if (root && /^(|root|skeleton|armature)$/.test(normalize(root.name || ''))) mapped.set('hips', root);
+  }
+  return mapped;
+}
 
-  return null;
+function sourceHumanBoneByName(name) {
+  if (/^hips?$/.test(name)) return 'hips';
+  if (/^spine$/.test(name)) return 'spine';
+  if (/^spine1$/.test(name)) return 'chest';
+  if (/^spine2$/.test(name)) return 'upperChest';
+  if (/^neck$/.test(name)) return 'neck';
+  if (/^head$/.test(name)) return 'head';
+
+  const side = name.startsWith('left') ? 'left' : name.startsWith('right') ? 'right' : null;
+  if (!side) return null;
+  const part = name.slice(side.length);
+  if (part === 'shoulder') return `${side}Shoulder`;
+  if (part === 'arm' || part === 'upperarm') return `${side}UpperArm`;
+  if (part === 'forearm' || part === 'lowerarm') return `${side}LowerArm`;
+  if (part === 'hand') return `${side}Hand`;
+  if (part === 'upleg' || part === 'upperleg') return `${side}UpperLeg`;
+  if (part === 'leg' || part === 'lowerleg') return `${side}LowerLeg`;
+  if (part === 'foot') return `${side}Foot`;
+  if (part === 'toebase' || part === 'toes') return `${side}Toes`;
+  return sourceFinger(name, side);
 }
 
 function makeVRMLoader({ animation = false } = {}) {
@@ -170,12 +243,7 @@ function skeletonHeight(bones) {
 }
 
 function collectRetargetBones(sourceSkeleton, target) {
-  const spineState = { count: 0 };
-  const sourceByHuman = new Map();
-  for (const bone of sourceSkeleton.bones) {
-    const human = sourceHumanBone(bone.name, spineState);
-    if (human && !sourceByHuman.has(human)) sourceByHuman.set(human, bone);
-  }
+  const sourceByHuman = collectSourceHumanBones(sourceSkeleton.bones);
   const names = {};
   const outputNames = new Map();
   for (const [human, targetBone] of target.nodes) {
