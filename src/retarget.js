@@ -260,12 +260,14 @@ export async function loadMotionSkeleton(file) {
   }
   const motion = await loadMotion(file, { kind: 'skeleton-only' });
   motion.object.updateMatrixWorld(true);
+  const sourceHumanBones = collectSourceHumanBones(motion.skeleton.bones);
+  const roleByBone = new Map([...sourceHumanBones].map(([human, bone]) => [bone, human]));
   const bones = motion.skeleton.bones.map((bone, originalIndex) => {
     const position = new THREE.Vector3();
     bone.getWorldPosition(position);
     return {
       originalIndex,
-      name: bone.name || `Bone ${motion.skeleton.bones.indexOf(bone)}`,
+      name: humanToMmd[roleByBone.get(bone)] || bone.name || `Bone ${originalIndex}`,
       parentIndex: motion.skeleton.bones.indexOf(bone.parent),
       position: position.toArray()
     };
@@ -382,7 +384,7 @@ function sampleVRMA(clip, target, fps, scale) {
   return [...unique.values()];
 }
 
-export async function convertToVmdKeys(file, target, { fps = 30, scale = 1 } = {}) {
+export async function convertToVmdKeys(file, target, { fps = 30, scale = 1, scaleToTarget = true } = {}) {
   const motion = await loadMotion(file, target);
   if (motion.kind === 'vrma') return sampleVRMA(motion.clip, target, fps, scale);
 
@@ -394,7 +396,7 @@ export async function convertToVmdKeys(file, target, { fps = 30, scale = 1 } = {
   target.object.updateMatrixWorld(true);
   const sourceHeight = skeletonHeight(motion.skeleton.bones);
   const targetHeight = skeletonHeight([...target.nodes.values()]);
-  const automaticScale = sourceHeight > 1e-5 && targetHeight > 1e-5 ? targetHeight / sourceHeight : 1;
+  const automaticScale = scaleToTarget && sourceHeight > 1e-5 && targetHeight > 1e-5 ? targetHeight / sourceHeight : 1;
   if (target.kind === 'vrm') {
     target.object.skeleton = new THREE.Skeleton([...target.nodes.values()]);
     target.object.skeleton.calculateInverses();
