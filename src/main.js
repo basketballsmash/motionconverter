@@ -77,7 +77,7 @@ const translations = {
   }
 };
 let language = localStorage.getItem('motionbridge-language') === 'ja' ? 'ja' : 'en';
-let statusMessage = { key: 'initialStatus', params: {}, raw: false };
+let statusMessage = { key: 'initialStatus', params: {} };
 let isConverting = false;
 function t(key, params = {}) {
   return (translations[language][key] || translations.en[key] || key).replace(/\{(\w+)\}/g, (_, name) => params[name] ?? '');
@@ -88,16 +88,11 @@ function renderLanguage() {
   document.querySelectorAll('[data-i18n-aria]').forEach((element) => { element.setAttribute('aria-label', t(element.dataset.i18nAria)); });
   $('#language').value = language;
   if (!isConverting) $('.convert-label').textContent = t('convert');
-  $('#status-text').textContent = statusMessage.raw ? statusMessage.key : t(statusMessage.key, statusMessage.params);
+  $('#status-text').textContent = t(statusMessage.key, statusMessage.params);
 }
 function setStatus(key, state = 'idle', params = {}) {
-  statusMessage = { key, params, raw: false };
+  statusMessage = { key, params };
   $('#status-text').textContent = t(key, params);
-  $('#status').className = `status ${state}`;
-}
-function setStatusRaw(message, state = 'error') {
-  statusMessage = { key: message, params: {}, raw: true };
-  $('#status-text').textContent = message;
   $('#status').className = `status ${state}`;
 }
 $('#language').addEventListener('change', () => {
@@ -171,7 +166,8 @@ $('#convert').addEventListener('click', async () => {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus('converted', 'success', { file: selected.name, count: keys.length.toLocaleString() });
   } catch (error) {
-    setStatusRaw(error.message || t('conversionFailed'), 'error');
+    console.error(error);
+    setStatus('conversionFailed', 'error');
   } finally {
     isConverting = false; syncConvertButton(); $('.convert-label').textContent = t('convert');
   }
