@@ -1,0 +1,36 @@
+// Adapted from VMD_FileWriter.js in SystemAnimatorOnline.
+// Original: https://github.com/ButzYung/SystemAnimatorOnline
+// Copyright Butz Yung / Anime Theme. Licensed under CC BY-NC-SA 4.0.
+// Changes: return an ArrayBuffer, accept the model name, and take frame indices.
+import Encoding from 'encoding-japanese';
+
+const sjis = (text, size) => {
+  const chars = Array.from(text || '');
+  const encoded = Encoding.convert(Encoding.stringToCode(chars.join('')), { to: 'SJIS', from: 'UNICODE', type: 'array' });
+  const out = new Uint8Array(size);
+  out.set(new Uint8Array(encoded).subarray(0, size));
+  return out;
+};
+const interpolation = new Uint8Array([20, 20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107]);
+
+export function makeVmd(keys, modelName = 'MotionBridge') {
+  const ordered = [...keys].sort((a, b) => a.frame - b.frame || a.name.localeCompare(b.name));
+  const buffer = new ArrayBuffer(50 + 4 + ordered.length * 111 + 4 + 4 + 4 + 4 + 4);
+  const view = new DataView(buffer);
+  const bytes = new Uint8Array(buffer);
+  bytes.set(new TextEncoder().encode('Vocaloid Motion Data 0002').subarray(0, 30), 0);
+  bytes.set(sjis(modelName, 20), 30);
+  let offset = 50;
+  view.setUint32(offset, ordered.length, true); offset += 4;
+  for (const key of ordered) {
+    bytes.set(sjis(key.name, 15), offset); offset += 15;
+    view.setUint32(offset, key.frame, true); offset += 4;
+    key.position.forEach((n, axis) => { view.setFloat32(offset, axis === 2 ? -n : n, true); offset += 4; });
+    key.rotation.forEach((n, axis) => { view.setFloat32(offset, axis < 2 ? -n : n, true); offset += 4; });
+    for (let curve = 0; curve < 4; curve++) { bytes.set(interpolation, offset); offset += interpolation.length; }
+  }
+  // Empty morph, camera, light, shadow and model display sections.
+  for (let i = 0; i < 5; i++) { view.setUint32(offset, 0, true); offset += 4; }
+  return buffer;
+}
+

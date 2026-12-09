@@ -1,0 +1,280 @@
+// The humanoid mapping follows SystemAnimatorOnline's ordered bone mapping,
+// adapted here to retarget onto a standalone VRM target with SkeletonUtils.
+// Original project: https://github.com/ButzYung/SystemAnimatorOnline
+// Licensed under CC BY-NC-SA 4.0; see ../LICENSE for attribution and changes.
+import * as THREE from 'three';
+import { BVHLoader } from 'three/addons/loaders/BVHLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { retargetClip } from 'three/addons/utils/SkeletonUtils.js';
+import { MMDLoader } from '@moeru/three-mmd';
+import { VRMLoaderPlugin } from '@pixiv/three-vrm';
+import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
+
+const humanToMmd = {
+  hips: 'センター', spine: '上半身', chest: '上半身2', upperChest: '上半身3', neck: '首', head: '頭',
+  leftShoulder: '左肩', leftUpperArm: '左腕', leftLowerArm: '左ひじ', leftHand: '左手首',
+  rightShoulder: '右肩', rightUpperArm: '右腕', rightLowerArm: '右ひじ', rightHand: '右手首',
+  leftUpperLeg: '左足', leftLowerLeg: '左ひざ', leftFoot: '左足首', leftToes: '左足先EX',
+  rightUpperLeg: '右足', rightLowerLeg: '右ひざ', rightFoot: '右足首', rightToes: '右足先EX'
+};
+
+const fingerKinds = { thumb: '親', index: '人', middle: '中', mid: '中', ring: '薬', pinky: '小', little: '小' };
+const fingerLevels = { metacarpal: 0, proximal: 1, intermediate: 2, distal: 3, '1': 1, '2': 2, '3': 3 };
+for (const side of ['left', 'right']) {
+  const jpSide = side === 'left' ? '左' : '右';
+  for (const [finger, jpFinger] of Object.entries(fingerKinds)) {
+    for (const [level, index] of Object.entries(fingerLevels)) {
+      const human = `${side}${finger[0].toUpperCase()}${finger.slice(1)}${level[0].toUpperCase()}${level.slice(1)}`;
+      // Canonical VRM humanoid names use e.g. leftIndexProximal.
+      const canonicalFinger = finger === 'mid' ? 'Middle' : finger === 'little' ? 'Little' : finger[0].toUpperCase() + finger.slice(1);
+      const canonicalLevel = level[0].toUpperCase() + level.slice(1);
+      const canonical = `${side}${canonicalFinger}${canonicalLevel}`;
+      if (finger === 'thumb') {
+        const vmdLevel = Math.max(0, index - 1);
+        humanToMmd[canonical] = `${jpSide}親指${['０','１','２'][vmdLevel]}`;
+      } else if (index > 0) {
+        humanToMmd[canonical] = `${jpSide}${jpFinger}指${['','１','２','３'][index]}`;
+      }
+      void human;
+    }
+  }
+}
+
+const humanBones = Object.keys(humanToMmd);
+
+function normalize(name) {
+  return String(name).split(/[|:]/).pop().toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^(mixamorig|armature|skeleton)/, '');
+}
+
+function sideOf(name) {
+  if (/left|(^|[^a-z])l([^a-z]|$)|l$/.test(name)) return 'left';
+  if (/right|(^|[^a-z])r([^a-z]|$)|r$/.test(name)) return 'right';
+  if (name.startsWith('l') && !name.startsWith('lower')) return 'left';
+  if (name.startsWith('r') && !name.startsWith('root')) return 'right';
+  return null;
+}
+
+function sourceHumanBone(rawName, spineState) {
+  const name = normalize(rawName);
+  const side = sideOf(name);
+  if (/hip|pelvis|waist|center/.test(name)) return 'hips';
+  if (/upperchest/.test(name)) return 'upperChest';
+  if (/chest/.test(name)) return 'chest';
+  if (/spine|torso|abdomen/.test(name)) {
+    const rank = spineState.count++;
+    return rank >= 2 ? 'upperChest' : rank === 1 ? 'chest' : 'spine';
+  }
+  if (/lowerneck|neck/.test(name)) return 'neck';
+  if (/head/.test(name)) return 'head';
+  if (!side) return null;
+
+  const finger = name.match(/(thumb|index|middle|mid|ring|pinky|little)(?:hand)?(\d+|metacarpal|proximal|intermediate|distal)/);
+  if (finger) {
+    const level = fingerLevels[finger[2]];
+    if (level !== undefined) {
+      const canonicalKind = finger[1] === 'mid' ? 'Middle' : finger[1] === 'little' ? 'Little' : finger[1][0].toUpperCase() + finger[1].slice(1);
+      const canonicalLevel = finger[2][0].toUpperCase() + finger[2].slice(1);
+      return `${side}${canonicalKind}${canonicalLevel}`;
+    }
+  }
+
+  if (/shoulder|clavicle|collar/.test(name)) return `${side}Shoulder`;
+  if (/hand|wrist/.test(name)) return `${side}Hand`;
+  if (/forearm|lowerarm|elbow/.test(name)) return `${side}LowerArm`;
+  if (/upperarm|arm/.test(name)) return `${side}UpperArm`;
+  if (/upleg|upperleg|thigh/.test(name)) return `${side}UpperLeg`;
+  if (/lowerleg|shin|calf|knee/.test(name)) return `${side}LowerLeg`;
+  if (/toe/.test(name)) return `${side}Toes`;
+  if (/foot|ankle/.test(name)) return `${side}Foot`;
+
+  return null;
+}
+
+function makeVRMLoader({ animation = false } = {}) {
+  const loader = new GLTFLoader();
+  if (animation) loader.register((parser) => new VRMAnimationLoaderPlugin(parser));
+  else loader.register((parser) => new VRMLoaderPlugin(parser));
+  return loader;
+}
+
+export async function loadTargetModel(file) {
+  const extension = file.name.split('.').pop().toLowerCase();
+  if (extension === 'pmx' || extension === 'pmd') {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const model = await new MMDLoader().loadAsync(objectUrl);
+      const bonesByName = new Map(model.mesh.skeleton.bones.map((bone) => [bone.name, bone]));
+      const nodes = new Map();
+      for (const [humanName, mmdName] of Object.entries(humanToMmd)) {
+        const node = bonesByName.get(mmdName);
+        if (node) nodes.set(humanName, node);
+      }
+      if (!nodes.has('hips')) throw new Error('The target MMD model is missing its standard Center bone.');
+      model.mesh.updateMatrixWorld(true);
+      return { kind: 'mmd', model, object: model.mesh, nodes };
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+  if (extension !== 'vrm') throw new Error('Choose a .vrm, .pmx, or .pmd target model.');
+  const gltf = await makeVRMLoader().parseAsync(await file.arrayBuffer(), '');
+  const vrm = gltf.userData.vrm;
+  if (!vrm?.humanoid) throw new Error('This file does not contain a VRM humanoid rig.');
+  vrm.scene.updateMatrixWorld(true);
+  const nodes = new Map();
+  for (const humanName of humanBones) {
+    const node = vrm.humanoid.getNormalizedBoneNode(humanName);
+    if (node) nodes.set(humanName, node);
+  }
+  if (!nodes.has('hips')) throw new Error('The target VRM is missing its required hips bone.');
+  return { kind: 'vrm', vrm, object: vrm.scene, nodes };
+}
+
+async function loadMotion(file, target) {
+  const extension = file.name.split('.').pop().toLowerCase();
+  if (extension === 'vrma') {
+    if (target.kind !== 'vrm') throw new Error('VRMA input needs a VRM target avatar. Choose a .vrm target for this motion.');
+    const gltf = await makeVRMLoader({ animation: true }).parseAsync(await file.arrayBuffer(), '');
+    const animation = gltf.userData.vrmAnimations?.[0];
+    if (!animation) throw new Error('No VRM Animation was found in this file.');
+    return { kind: 'vrma', clip: createVRMAnimationClip(animation, target.vrm), object: target.vrm.scene, skeleton: null };
+  }
+  if (extension === 'bvh') {
+    const text = new TextDecoder().decode(await file.arrayBuffer());
+    const parsed = new BVHLoader().parse(text);
+    const object = new THREE.Group();
+    object.add(parsed.skeleton.bones[0]);
+    object.skeleton = parsed.skeleton;
+    object.updateMatrixWorld(true);
+    return { kind: 'skeletal', clip: parsed.clip, object, skeleton: parsed.skeleton };
+  }
+  if (extension === 'fbx') {
+    const object = new FBXLoader().parse(await file.arrayBuffer(), '');
+    const clip = THREE.AnimationClip.findByName(object.animations || [], 'mixamo.com')
+      || [...(object.animations || [])].sort((a, b) => b.duration - a.duration)[0];
+    if (!clip) throw new Error('This FBX has no animation clip.');
+    let skinned;
+    object.traverse((node) => { if (!skinned && node.isSkinnedMesh) skinned = node; });
+    if (!skinned?.skeleton) throw new Error('This FBX has no skinned skeleton.');
+    object.skeleton = skinned.skeleton;
+    object.updateMatrixWorld(true);
+    return { kind: 'skeletal', clip, object, skeleton: skinned.skeleton };
+  }
+  throw new Error('Choose a BVH, FBX, or VRMA motion file.');
+}
+
+function skeletonHeight(bones) {
+  const ys = bones.map((bone) => { const p = new THREE.Vector3(); bone.getWorldPosition(p); return p.y; });
+  return ys.length ? Math.max(...ys) - Math.min(...ys) : 0;
+}
+
+function collectRetargetBones(sourceSkeleton, target) {
+  const spineState = { count: 0 };
+  const sourceByHuman = new Map();
+  for (const bone of sourceSkeleton.bones) {
+    const human = sourceHumanBone(bone.name, spineState);
+    if (human && !sourceByHuman.has(human)) sourceByHuman.set(human, bone);
+  }
+  const names = {};
+  const outputNames = new Map();
+  for (const [human, targetBone] of target.nodes) {
+    const sourceBone = sourceByHuman.get(human);
+    if (!sourceBone) continue;
+    names[targetBone.name] = sourceBone.name;
+    outputNames.set(targetBone.name, target.kind === 'mmd' ? targetBone.name : humanToMmd[human]);
+  }
+  const hips = sourceByHuman.get('hips');
+  return { names, outputNames, hips };
+}
+
+function tracksToVmdKeys(clip, outputNames) {
+  const frames = new Map();
+  const ensure = (name, frame) => {
+    const id = `${name}\u0000${frame}`;
+    if (!frames.has(id)) frames.set(id, { name, frame, position: [0, 0, 0], rotation: [0, 0, 0, 1] });
+    return frames.get(id);
+  };
+  for (const track of clip.tracks) {
+    const match = track.name.match(/\.bones\[([^\]]+)\]\.(position|quaternion)$/);
+    if (!match) continue;
+    const [, boneName, property] = match;
+    const vmdName = outputNames.get(boneName);
+    if (!vmdName) continue;
+    const stride = property === 'position' ? 3 : 4;
+    for (let i = 0; i < track.times.length; i++) {
+      const frame = Math.round(track.times[i] * 30);
+      const keyName = property === 'quaternion' && vmdName === 'センター' ? '下半身' : vmdName;
+      const key = ensure(keyName, frame);
+      const values = Array.from(track.values.slice(i * stride, i * stride + stride));
+      if (property === 'position') key.position = values;
+      else key.rotation = values;
+    }
+  }
+  return [...frames.values()].sort((a, b) => a.frame - b.frame || a.name.localeCompare(b.name));
+}
+
+function sampleVRMA(clip, target, fps, scale) {
+  const mixer = new THREE.AnimationMixer(target.vrm.scene);
+  mixer.clipAction(clip).play();
+  mixer.setTime(0);
+  const refs = new Map([...target.nodes].map(([human, node]) => [human, { p: node.position.clone(), q: node.quaternion.clone() }]));
+  const lastFrame = Math.ceil(clip.duration * fps);
+  const keys = [];
+  for (let frame = 0; frame <= lastFrame; frame++) {
+    mixer.setTime(Math.min(frame / fps, clip.duration));
+    for (const [human, node] of target.nodes) {
+      const ref = refs.get(human);
+      const position = node.position.clone().sub(ref.p);
+      const rotation = ref.q.clone().invert().multiply(node.quaternion).normalize();
+      const time = Math.min(frame / fps, clip.duration);
+      const vmdFrame = Math.round(time * 30);
+      if (human === 'hips') {
+        keys.push({ name: 'センター', frame: vmdFrame, position: position.toArray(), rotation: [0, 0, 0, 1] });
+        keys.push({ name: '下半身', frame: vmdFrame, position: [0, 0, 0], rotation: rotation.toArray() });
+      } else {
+        keys.push({ name: humanToMmd[human], frame: vmdFrame, position: [0, 0, 0], rotation: rotation.toArray() });
+      }
+    }
+  }
+  mixer.stopAllAction();
+  const unique = new Map();
+  for (const key of keys) {
+    key.position = key.position.map((value) => value * scale);
+    unique.set(`${key.name}\u0000${key.frame}`, key);
+  }
+  return [...unique.values()];
+}
+
+export async function convertToVmdKeys(file, target, { fps = 30, scale = 1 } = {}) {
+  const motion = await loadMotion(file, target);
+  if (motion.kind === 'vrma') return sampleVRMA(motion.clip, target, fps, scale);
+
+  const mapping = collectRetargetBones(motion.skeleton, target);
+  if (!mapping.hips) throw new Error('Could not identify the motion’s hips/root bone.');
+  if (!Object.keys(mapping.names).length) throw new Error('No matching humanoid bones were found.');
+
+  motion.object.updateMatrixWorld(true);
+  target.object.updateMatrixWorld(true);
+  const sourceHeight = skeletonHeight(motion.skeleton.bones);
+  const targetHeight = skeletonHeight([...target.nodes.values()]);
+  const automaticScale = sourceHeight > 1e-5 && targetHeight > 1e-5 ? targetHeight / sourceHeight : 1;
+  if (target.kind === 'vrm') {
+    target.object.skeleton = new THREE.Skeleton([...target.nodes.values()]);
+    target.object.skeleton.calculateInverses();
+  }
+
+  const retargeted = retargetClip(target.object, motion.object, motion.clip, {
+    fps,
+    names: mapping.names,
+    hip: mapping.hips.name,
+    useFirstFramePosition: true,
+    preserveBoneMatrix: false,
+    preserveBonePositions: true,
+    scale: automaticScale * scale
+  });
+  const keys = tracksToVmdKeys(retargeted, mapping.outputNames);
+  if (!keys.length) throw new Error('The selected motion has no keys for the target VRM bones.');
+  return keys;
+}
+
