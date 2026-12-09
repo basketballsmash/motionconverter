@@ -250,6 +250,44 @@ async function loadMotion(file, target) {
   throw new Error('Choose a BVH, FBX, or VRMA motion file.');
 }
 
+export async function loadMotionSkeleton(file) {
+  const extension = file.name.split('.').pop().toLowerCase();
+  if (extension === 'vrma') {
+    throw new Error('VRMA files contain humanoid animation but no standalone skeleton. Use a BVH or FBX file to create a PMX skeleton.');
+  }
+  if (extension !== 'bvh' && extension !== 'fbx') {
+    throw new Error('Choose a BVH or FBX motion file to create a PMX skeleton.');
+  }
+  const motion = await loadMotion(file, { kind: 'skeleton-only' });
+  motion.object.updateMatrixWorld(true);
+  const bones = motion.skeleton.bones.map((bone, originalIndex) => {
+    const position = new THREE.Vector3();
+    bone.getWorldPosition(position);
+    return {
+      originalIndex,
+      name: bone.name || `Bone ${motion.skeleton.bones.indexOf(bone)}`,
+      parentIndex: motion.skeleton.bones.indexOf(bone.parent),
+      position: position.toArray()
+    };
+  });
+  const ordered = [];
+  const visited = new Set();
+  const appendTree = (bone) => {
+    if (visited.has(bone.originalIndex)) return;
+    visited.add(bone.originalIndex);
+    ordered.push(bone);
+    for (const child of bones) if (child.parentIndex === bone.originalIndex) appendTree(child);
+  };
+  for (const bone of bones) if (bone.parentIndex < 0) appendTree(bone);
+  for (const bone of bones) appendTree(bone);
+  const indexByOriginal = new Map(ordered.map((bone, index) => [bone.originalIndex, index]));
+  return ordered.map((bone) => ({
+    name: bone.name,
+    parentIndex: indexByOriginal.get(bone.parentIndex) ?? -1,
+    position: bone.position
+  }));
+}
+
 function skeletonHeight(bones) {
   const ys = bones.map((bone) => { const p = new THREE.Vector3(); bone.getWorldPosition(p); return p.y; });
   return ys.length ? Math.max(...ys) - Math.min(...ys) : 0;

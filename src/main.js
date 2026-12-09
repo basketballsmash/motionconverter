@@ -1,6 +1,7 @@
 import './style.css';
 import { makeVmd } from './vmd.js';
-import { convertToVmdKeys, loadTargetModel } from './retarget.js';
+import { convertToVmdKeys, loadMotionSkeleton, loadTargetModel } from './retarget.js';
+import { makeSkeletonPmx } from './pmx.js';
 
 const app = document.querySelector('#app');
 app.innerHTML = `
@@ -44,7 +45,7 @@ app.innerHTML = `
         </div>
         <div class="mapping-note"><span class="note-icon">↗</span><span data-i18n="mappingNote">Motion is retargeted onto the target skeleton. Root motion is scaled by source and target height.</span></div>
       </div>
-      <div class="actions"><div class="status" id="status"><span class="status-dot"></span><span id="status-text">Choose a motion and target avatar</span></div><button class="convert" id="convert" disabled><span class="convert-label" data-i18n="convert">Convert to VMD</span> <span>→</span></button></div>
+      <div class="actions"><div class="status" id="status"><span class="status-dot"></span><span id="status-text">Choose a motion and target avatar</span></div><div class="action-buttons"><button class="skeleton-export" id="export-pmx" disabled data-i18n="exportPmx">Generate PMX skeleton</button><button class="convert" id="convert" disabled><span class="convert-label" data-i18n="convert">Convert to VMD</span> <span>→</span></button></div></div>
     </section>
     <footer><span>MotionBridge <b>0.2</b></span><span>BVH + FBX + VRMA <i>→</i> VMD</span></footer>
   </main>`;
@@ -57,11 +58,12 @@ const translations = {
     dropAria: 'Choose a BVH or FBX motion file', dropTitle: 'Drop a motion file here', or: 'or', browse: 'browse files',
     removeFile: 'Remove file', targetModel: 'TARGET MODEL', targetDescription: 'Use a PMX, PMD, or humanoid VRM for proportions and rest-pose retargeting.',
     chooseModel: 'Choose model', removeTarget: 'Remove target model', exportSettings: 'EXPORT SETTINGS', scaleHint: 'Scale the retargeted root motion',
-    frameRate: 'Frame rate', motionScale: 'Motion scale', modelName: 'VMD model name', mappingNote: 'Motion is retargeted onto the target skeleton. Root motion is scaled by source and target height.',
+    frameRate: 'Frame rate', motionScale: 'Motion scale', modelName: 'VMD model name', mappingNote: 'VMD uses the chosen target model. Generate PMX skeleton exports the BVH/FBX actor proportions without a mesh.',
     convert: 'Convert to VMD', converting: 'Converting…', initialStatus: 'Choose a motion and target avatar', chooseMotion: 'Choose a .bvh, .fbx, or .vrma motion file',
     chooseModelFile: 'Choose a .vrm, .pmx, or .pmd target model', fileReady: 'File ready to convert', targetReady: 'Target model ready; choose a motion', bothReady: 'Motion and target model ready',
     loading: 'Loading avatar and retargeting motion', invalidScale: 'Motion scale must be a positive number.', conversionFailed: 'Conversion failed. Check that the file is valid.',
-    converted: 'Retargeted {file} · {count} VMD keys'
+    converted: 'Retargeted {file} · {count} VMD keys', exportPmx: 'Generate PMX skeleton', exportingPmx: 'Building PMX skeleton…',
+    pmxReady: 'Generated a skeleton from {file} · {count} bones', pmxFailed: 'Could not generate a PMX skeleton from this file.', pmxUnsupported: 'PMX skeleton export supports BVH and FBX files.'
   },
   ja: {
     languageLabel: '言語', localConversion: 'ローカルで変換', eyebrow: 'モーションファイル変換', vmdExport: 'VMD 書き出し',
@@ -69,11 +71,12 @@ const translations = {
     dropAria: 'BVHまたはFBXのモーションファイルを選択', dropTitle: 'モーションファイルをここにドロップ', or: 'または', browse: 'ファイルを選択',
     removeFile: 'ファイルを削除', targetModel: 'ターゲットモデル', targetDescription: 'PMX、PMD、またはヒューマノイドVRMを使って比率とレストポーズを合わせます。',
     chooseModel: 'モデルを選択', removeTarget: 'ターゲットモデルを削除', exportSettings: '書き出し設定', scaleHint: 'リターゲット後のルート移動を調整',
-    frameRate: 'フレームレート', motionScale: 'モーション倍率', modelName: 'VMDモデル名', mappingNote: 'モーションをターゲットの骨格にリターゲットします。ルート移動は変換元とターゲットの身長に合わせて調整されます。',
+    frameRate: 'フレームレート', motionScale: 'モーション倍率', modelName: 'VMDモデル名', mappingNote: 'VMDは選択したモデルを使用します。PMX骨格の生成ではBVH/FBXの骨格と比率をメッシュなしで書き出します。',
     convert: 'VMDに変換', converting: '変換中…', initialStatus: 'モーションとアバターを選択してください', chooseMotion: '.bvh、.fbx、または.vrmaのモーションファイルを選択してください',
     chooseModelFile: '.vrm、.pmx、または.pmdのターゲットモデルを選択してください', fileReady: '変換するファイルを読み込みました', targetReady: 'ターゲットモデルを読み込みました。モーションを選択してください', bothReady: 'モーションとターゲットモデルを読み込みました',
     loading: 'アバターを読み込み、モーションをリターゲットしています', invalidScale: 'モーション倍率には正の数を入力してください。', conversionFailed: '変換に失敗しました。ファイルが有効か確認してください。',
-    converted: '{file}をリターゲットしました · VMDキー {count}個'
+    converted: '{file}をリターゲットしました · VMDキー {count}個', exportPmx: 'PMX骨格を生成', exportingPmx: 'PMX骨格を生成中…',
+    pmxReady: '{file}から骨格を生成しました · ボーン {count}本', pmxFailed: 'このファイルからPMX骨格を生成できませんでした。', pmxUnsupported: 'PMX骨格の生成はBVHまたはFBXに対応しています。'
   }
 };
 let language = localStorage.getItem('motionbridge-language') === 'ja' ? 'ja' : 'en';
@@ -117,7 +120,10 @@ function setFile(file) {
   setStatus('fileReady');
 }
 function formatBytes(size) { return size < 1024 * 1024 ? `${(size / 1024).toFixed(0)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`; }
-function syncConvertButton() { $('#convert').disabled = !(selected && targetFile); }
+function syncConvertButton() {
+  $('#convert').disabled = !(selected && targetFile) || isConverting;
+  $('#export-pmx').disabled = !(selected && /\.(bvh|fbx)$/i.test(selected.name)) || isConverting;
+}
 renderLanguage();
 $('#browse').addEventListener('click', (e) => { e.stopPropagation(); input.click(); });
 zone.addEventListener('click', () => input.click());
@@ -152,6 +158,7 @@ zone.addEventListener('drop', (e) => { const file = e.dataTransfer.files[0]; if 
 $('#convert').addEventListener('click', async () => {
   if (!selected || !targetFile) return;
   const button = $('#convert'); isConverting = true; button.disabled = true; $('.convert-label').textContent = t('converting');
+  syncConvertButton();
   setStatus('loading', 'working');
   try {
     const target = await loadTargetModel(targetFile);
@@ -171,5 +178,32 @@ $('#convert').addEventListener('click', async () => {
     setStatus('conversionFailed', 'error');
   } finally {
     isConverting = false; syncConvertButton(); $('.convert-label').textContent = t('convert');
+  }
+});
+
+$('#export-pmx').addEventListener('click', async () => {
+  if (!selected || isConverting) return;
+  const button = $('#export-pmx');
+  isConverting = true;
+  syncConvertButton();
+  button.textContent = t('exportingPmx');
+  setStatus('exportingPmx', 'working');
+  try {
+    const bones = await loadMotionSkeleton(selected);
+    const bytes = makeSkeletonPmx(bones, `${selected.name.replace(/\.[^.]+$/, '')} Skeleton`);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${selected.name.replace(/\.[^.]+$/, '')}.pmx`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStatus('pmxReady', 'success', { file: selected.name, count: bones.length.toLocaleString() });
+  } catch (error) {
+    console.error(error);
+    setStatus(error.message.includes('VRMA') ? 'pmxUnsupported' : 'pmxFailed', 'error');
+  } finally {
+    isConverting = false;
+    syncConvertButton();
+    button.textContent = t('exportPmx');
   }
 });
