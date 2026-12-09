@@ -18,9 +18,9 @@ class BinaryWriter {
   }
   raw(values) { for (const value of values) this.u8(value); }
   string(value) {
-    const encoded = new TextEncoder().encode(String(value));
-    this.u32(encoded.length);
-    this.raw(encoded);
+    const text = String(value);
+    this.u32(text.length * 2);
+    for (let index = 0; index < text.length; index++) this.u16(text.charCodeAt(index));
   }
   finish() { return new Uint8Array(this.bytes); }
 }
@@ -32,7 +32,7 @@ export function makeSkeletonPmx(sourceBones, modelName = 'MotionBridge Skeleton'
   writer.raw([0x50, 0x4d, 0x58, 0x20]); // PMX<space>
   writer.f32(2.0);
   writer.u8(8); // header field count
-  writer.raw([1, 0, 1, 1, 1, boneIndexSize, 1, 1]);
+  writer.raw([0, 0, 1, 1, 1, boneIndexSize, 1, 1]);
   writer.string(modelName);
   writer.string(modelName);
   writer.string('Skeleton extracted from a motion file. No mesh is included.');
