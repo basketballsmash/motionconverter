@@ -159,7 +159,7 @@ $('#convert').addEventListener('click', async () => {
     const scale = Number($('#scale').value);
     if (!(scale > 0) || !Number.isFinite(scale)) { setStatus('invalidScale', 'error'); return; }
     const keys = await convertToVmdKeys(selected, target, { fps, scale });
-    const bytes = makeVmd(keys, $('#model').value);
+    const bytes = makeVmd(keys, $('#model').value, { isTPose: target.kind === 'vrm' });
     const blob = new Blob([bytes], { type: 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${selected.name.replace(/\.[^.]+$/, '')}.vmd`; anchor.click();
