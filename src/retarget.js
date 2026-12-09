@@ -228,11 +228,24 @@ async function loadMotion(file, target) {
       || [...(object.animations || [])].sort((a, b) => b.duration - a.duration)[0];
     if (!clip) throw new Error('This FBX has no animation clip.');
     let skinned;
-    object.traverse((node) => { if (!skinned && node.isSkinnedMesh) skinned = node; });
-    if (!skinned?.skeleton) throw new Error('This FBX has no skinned skeleton.');
-    object.skeleton = skinned.skeleton;
+    const bones = [];
+    object.traverse((node) => {
+      if (node.isBone) bones.push(node);
+      if (!skinned && node.isSkinnedMesh) skinned = node;
+    });
     object.updateMatrixWorld(true);
-    return { kind: 'skeletal', clip, object, skeleton: skinned.skeleton };
+    if (skinned?.skeleton) {
+      object.skeleton = skinned.skeleton;
+    } else if (bones.length) {
+      // Motion-only FBX files often contain an animated armature without a
+      // skinned mesh. Retargeting needs the bone hierarchy, not skin weights.
+      object.skeleton = new THREE.Skeleton(bones);
+      object.skeleton.calculateInverses();
+    } else {
+      throw new Error('This FBX has no animated bone hierarchy.');
+    }
+    object.updateMatrixWorld(true);
+    return { kind: 'skeletal', clip, object, skeleton: object.skeleton };
   }
   throw new Error('Choose a BVH, FBX, or VRMA motion file.');
 }
@@ -278,6 +291,23 @@ function tracksToVmdKeys(clip, outputNames) {
       if (property === 'position') key.position = values;
       else key.rotation = values;
     }
+  }
+  // SystemAnimatorOnline folds the root/hips rotation into MMD's upper-body
+  // track after mapping the hips rotation to 下半身. Keep the lower-body key as
+  // well, then compose it into 上半身 in the same quaternion order.
+  const byFrame = new Map();
+  for (const key of frames.values()) {
+    if (key.name === '下半身' || key.name === '上半身') {
+      let pair = byFrame.get(key.frame);
+      if (!pair) byFrame.set(key.frame, pair = {});
+      pair[key.name] = key;
+    }
+  }
+  for (const pair of byFrame.values()) {
+    if (!pair['下半身'] || !pair['上半身']) continue;
+    const lower = new THREE.Quaternion().fromArray(pair['下半身'].rotation);
+    const upper = new THREE.Quaternion().fromArray(pair['上半身'].rotation);
+    pair['上半身'].rotation = lower.multiply(upper).normalize().toArray();
   }
   return [...frames.values()].sort((a, b) => a.frame - b.frame || a.name.localeCompare(b.name));
 }
@@ -345,4 +375,3 @@ export async function convertToVmdKeys(file, target, { fps = 30, scale = 1 } = {
   if (!keys.length) throw new Error('The selected motion has no keys for the target VRM bones.');
   return keys;
 }
-

@@ -44,7 +44,7 @@ const interpolation = new Uint8Array([20, 20, 20, 20, 20, 20, 20, 20, 107, 107, 
 
 export function makeVmd(keys, modelName = 'MotionBridge', { isTPose = false } = {}) {
   const ordered = [...keys].sort((a, b) => a.frame - b.frame || a.name.localeCompare(b.name));
-  const buffer = new ArrayBuffer(50 + 4 + ordered.length * 111 + 4 + 4 + 4 + 4 + 4);
+  const buffer = new ArrayBuffer(50 + 4 + ordered.length * 111 + 4 + 4 + 4);
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
   bytes.set(new TextEncoder().encode('Vocaloid Motion Data 0002').subarray(0, 30), 0);
@@ -59,8 +59,7 @@ export function makeVmd(keys, modelName = 'MotionBridge', { isTPose = false } = 
     rotation.forEach((n, axis) => { view.setFloat32(offset, axis < 2 ? -n : n, true); offset += 4; });
     for (let curve = 0; curve < 4; curve++) { bytes.set(interpolation, offset); offset += interpolation.length; }
   }
-  // Empty morph, camera, light, shadow and model display sections.
-  for (let i = 0; i < 5; i++) { view.setUint32(offset, 0, true); offset += 4; }
+  // Match SystemAnimatorOnline's VMD layout: empty morph, camera and light sections.
+  for (let i = 0; i < 3; i++) { view.setUint32(offset, 0, true); offset += 4; }
   return buffer;
 }
-
