@@ -51,10 +51,10 @@ export function makeSkeletonPmx(sourceBones, modelName = 'MotionBridge Skeleton'
     writer.f32(bone.position[2]);
     const parent = Number.isInteger(bone.parentIndex) && bone.parentIndex >= 0 && bone.parentIndex < sourceBones.length
       ? bone.parentIndex : -1;
+    const child = sourceBones.findIndex((candidate) => candidate.parentIndex === index);
     writer.index(parent, boneIndexSize);
     writer.i32(0); // deform layer
-    writer.u16(0x001a | (parent === -1 ? 0x0004 : 0)); // rotate, visible, enabled; root translates
-    const child = sourceBones.findIndex((candidate) => candidate.parentIndex === index);
+    writer.u16(0x001a | (parent === -1 ? 0x0004 : 0) | (child >= 0 ? 0x0001 : 0)); // flags include indexed tail connections
     if (child >= 0) {
       writer.index(child, boneIndexSize); // indexed tail connection
     } else {
