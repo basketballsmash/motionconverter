@@ -7,85 +7,140 @@ app.innerHTML = `
   <main class="shell">
     <header class="topbar">
       <a class="brand" href="#"><span class="brand-mark">M</span><span>motionbridge</span></a>
-      <span class="local-tag"><i></i> LOCAL CONVERSION</span>
+      <div class="topbar-tools">
+        <label class="language-picker"><span class="sr-only" data-i18n="languageLabel">Language</span><select id="language" aria-label="Language" data-i18n-aria="languageLabel"><option value="en">EN</option><option value="ja">日本語</option></select></label>
+        <span class="local-tag"><i></i> <span data-i18n="localConversion">LOCAL CONVERSION</span></span>
+      </div>
     </header>
     <section class="hero">
-      <div class="eyebrow">MOTION FILE CONVERTER <span>·</span> VMD EXPORT</div>
-      <h1>Bring motion<br><em>into MMD.</em></h1>
-      <p class="intro">Retarget motion to an MMD or VRM model, then export VMD. Your files stay on this device.</p>
+      <div class="eyebrow"><span data-i18n="eyebrow">MOTION FILE CONVERTER</span> <span>·</span> <span data-i18n="vmdExport">VMD EXPORT</span></div>
+      <h1><span data-i18n="heroLine1">Bring motion</span><br><em data-i18n="heroLine2">into MMD.</em></h1>
+      <p class="intro" data-i18n="intro">Retarget motion to an MMD or VRM model, then export VMD. Your files stay on this device.</p>
     </section>
     <section class="workspace">
-      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose a BVH or FBX motion file">
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose a BVH or FBX motion file" data-i18n-aria="dropAria">
         <input id="file" type="file" accept=".bvh,.fbx,.vrma" hidden />
         <div class="upload-icon"><span>↑</span></div>
-        <div class="drop-title">Drop a motion file here</div>
-        <div class="drop-sub">or <button id="browse" class="text-button">browse files</button></div>
+        <div class="drop-title" data-i18n="dropTitle">Drop a motion file here</div>
+        <div class="drop-sub"><span data-i18n="or">or</span> <button id="browse" class="text-button" data-i18n="browse">browse files</button></div>
         <div class="formats"><span>BVH</span><span>FBX</span><span>VRMA</span><b>→</b><span class="vmd">VMD</span></div>
       </div>
       <div class="file-card hidden" id="file-card">
         <div class="file-glyph">M</div><div class="file-meta"><strong id="file-name"></strong><span id="file-detail"></span></div>
-        <button class="remove" id="remove" aria-label="Remove file">×</button>
+        <button class="remove" id="remove" aria-label="Remove file" data-i18n-aria="removeFile">×</button>
       </div>
       <div class="target-model">
         <input id="target-file" type="file" accept=".vrm,.pmx,.pmd" hidden />
-        <div class="target-copy"><strong>TARGET MODEL</strong><span>Use a PMX, PMD, or humanoid VRM for proportions and rest-pose retargeting.</span></div>
-        <button id="target-browse" class="target-button">Choose model</button>
-        <div id="target-info" class="target-info hidden"><span id="target-name"></span><button id="target-remove" aria-label="Remove target model">×</button></div>
+        <div class="target-copy"><strong data-i18n="targetModel">TARGET MODEL</strong><span data-i18n="targetDescription">Use a PMX, PMD, or humanoid VRM for proportions and rest-pose retargeting.</span></div>
+        <button id="target-browse" class="target-button" data-i18n="chooseModel">Choose model</button>
+        <div id="target-info" class="target-info hidden"><span id="target-name"></span><button id="target-remove" aria-label="Remove target model" data-i18n-aria="removeTarget">×</button></div>
       </div>
       <div class="options">
-        <div class="options-heading"><span>EXPORT SETTINGS</span><span class="hint">Scale the retargeted root motion</span></div>
+        <div class="options-heading"><span data-i18n="exportSettings">EXPORT SETTINGS</span><span class="hint" data-i18n="scaleHint">Scale the retargeted root motion</span></div>
         <div class="option-grid">
-          <label>Frame rate<select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option><option value="24">24 fps</option><option value="120">120 fps</option></select></label>
-          <label>Motion scale<div class="scale-wrap"><input id="scale" type="number" min="0.001" max="1000" step="0.1" value="1"><span>×</span></div></label>
-          <label>VMD model name<input id="model" type="text" maxlength="20" value="MotionBridge" /></label>
+          <label><span data-i18n="frameRate">Frame rate</span><select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option><option value="24">24 fps</option><option value="120">120 fps</option></select></label>
+          <label><span data-i18n="motionScale">Motion scale</span><div class="scale-wrap"><input id="scale" type="number" min="0.001" max="1000" step="0.1" value="1"><span>×</span></div></label>
+          <label><span data-i18n="modelName">VMD model name</span><input id="model" type="text" maxlength="20" value="MotionBridge" /></label>
         </div>
-        <div class="mapping-note"><span class="note-icon">↗</span><span>Motion is retargeted onto the target skeleton. Root motion is scaled by source and target height.</span></div>
+        <div class="mapping-note"><span class="note-icon">↗</span><span data-i18n="mappingNote">Motion is retargeted onto the target skeleton. Root motion is scaled by source and target height.</span></div>
       </div>
-      <div class="actions"><div class="status" id="status"><span class="status-dot"></span><span id="status-text">Choose a motion and target avatar</span></div><button class="convert" id="convert" disabled>Convert to VMD <span>→</span></button></div>
+      <div class="actions"><div class="status" id="status"><span class="status-dot"></span><span id="status-text">Choose a motion and target avatar</span></div><button class="convert" id="convert" disabled><span class="convert-label" data-i18n="convert">Convert to VMD</span> <span>→</span></button></div>
     </section>
     <footer><span>MotionBridge <b>0.2</b></span><span>BVH + FBX + VRMA <i>→</i> VMD</span></footer>
   </main>`;
 
 const $ = (selector) => document.querySelector(selector);
+const translations = {
+  en: {
+    languageLabel: 'Language', localConversion: 'LOCAL CONVERSION', eyebrow: 'MOTION FILE CONVERTER', vmdExport: 'VMD EXPORT',
+    heroLine1: 'Bring motion', heroLine2: 'into MMD.', intro: 'Retarget motion to an MMD or VRM model, then export VMD. Your files stay on this device.',
+    dropAria: 'Choose a BVH or FBX motion file', dropTitle: 'Drop a motion file here', or: 'or', browse: 'browse files',
+    removeFile: 'Remove file', targetModel: 'TARGET MODEL', targetDescription: 'Use a PMX, PMD, or humanoid VRM for proportions and rest-pose retargeting.',
+    chooseModel: 'Choose model', removeTarget: 'Remove target model', exportSettings: 'EXPORT SETTINGS', scaleHint: 'Scale the retargeted root motion',
+    frameRate: 'Frame rate', motionScale: 'Motion scale', modelName: 'VMD model name', mappingNote: 'Motion is retargeted onto the target skeleton. Root motion is scaled by source and target height.',
+    convert: 'Convert to VMD', converting: 'Converting…', initialStatus: 'Choose a motion and target avatar', chooseMotion: 'Choose a .bvh, .fbx, or .vrma motion file',
+    chooseModelFile: 'Choose a .vrm, .pmx, or .pmd target model', fileReady: 'File ready to convert', targetReady: 'Target model ready; choose a motion', bothReady: 'Motion and target model ready',
+    loading: 'Loading avatar and retargeting motion', invalidScale: 'Motion scale must be a positive number.', conversionFailed: 'Conversion failed. Check that the file is valid.',
+    converted: 'Retargeted {file} · {count} VMD keys'
+  },
+  ja: {
+    languageLabel: '言語', localConversion: 'ローカルで変換', eyebrow: 'モーションファイル変換', vmdExport: 'VMD 書き出し',
+    heroLine1: 'モーションを', heroLine2: 'MMDへ。', intro: 'モーションをMMDまたはVRMモデルにリターゲットしてVMDを書き出します。ファイルはこの端末内で処理されます。',
+    dropAria: 'BVHまたはFBXのモーションファイルを選択', dropTitle: 'モーションファイルをここにドロップ', or: 'または', browse: 'ファイルを選択',
+    removeFile: 'ファイルを削除', targetModel: 'ターゲットモデル', targetDescription: 'PMX、PMD、またはヒューマノイドVRMを使って比率とレストポーズを合わせます。',
+    chooseModel: 'モデルを選択', removeTarget: 'ターゲットモデルを削除', exportSettings: '書き出し設定', scaleHint: 'リターゲット後のルート移動を調整',
+    frameRate: 'フレームレート', motionScale: 'モーション倍率', modelName: 'VMDモデル名', mappingNote: 'モーションをターゲットの骨格にリターゲットします。ルート移動は変換元とターゲットの身長に合わせて調整されます。',
+    convert: 'VMDに変換', converting: '変換中…', initialStatus: 'モーションとアバターを選択してください', chooseMotion: '.bvh、.fbx、または.vrmaのモーションファイルを選択してください',
+    chooseModelFile: '.vrm、.pmx、または.pmdのターゲットモデルを選択してください', fileReady: '変換するファイルを読み込みました', targetReady: 'ターゲットモデルを読み込みました。モーションを選択してください', bothReady: 'モーションとターゲットモデルを読み込みました',
+    loading: 'アバターを読み込み、モーションをリターゲットしています', invalidScale: 'モーション倍率には正の数を入力してください。', conversionFailed: '変換に失敗しました。ファイルが有効か確認してください。',
+    converted: '{file}をリターゲットしました · VMDキー {count}個'
+  }
+};
+let language = localStorage.getItem('motionbridge-language') === 'ja' ? 'ja' : 'en';
+let statusMessage = { key: 'initialStatus', params: {}, raw: false };
+let isConverting = false;
+function t(key, params = {}) {
+  return (translations[language][key] || translations.en[key] || key).replace(/\{(\w+)\}/g, (_, name) => params[name] ?? '');
+}
+function renderLanguage() {
+  document.documentElement.lang = language;
+  document.querySelectorAll('[data-i18n]').forEach((element) => { element.textContent = t(element.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-aria]').forEach((element) => { element.setAttribute('aria-label', t(element.dataset.i18nAria)); });
+  $('#language').value = language;
+  if (!isConverting) $('.convert-label').textContent = t('convert');
+  $('#status-text').textContent = statusMessage.raw ? statusMessage.key : t(statusMessage.key, statusMessage.params);
+}
+function setStatus(key, state = 'idle', params = {}) {
+  statusMessage = { key, params, raw: false };
+  $('#status-text').textContent = t(key, params);
+  $('#status').className = `status ${state}`;
+}
+function setStatusRaw(message, state = 'error') {
+  statusMessage = { key: message, params: {}, raw: true };
+  $('#status-text').textContent = message;
+  $('#status').className = `status ${state}`;
+}
+$('#language').addEventListener('change', () => {
+  language = $('#language').value;
+  localStorage.setItem('motionbridge-language', language);
+  renderLanguage();
+});
 const zone = $('#dropzone');
 const input = $('#file');
 let selected = null;
 let targetFile = null;
 
-function setStatus(message, state = 'idle') {
-  $('#status-text').textContent = message;
-  $('#status').className = `status ${state}`;
-}
 function setFile(file) {
   const ext = file.name.split('.').pop().toLowerCase();
-  if (!['bvh', 'fbx', 'vrma'].includes(ext)) return setStatus('Choose a .bvh, .fbx, or .vrma motion file', 'error');
+  if (!['bvh', 'fbx', 'vrma'].includes(ext)) return setStatus('chooseMotion', 'error');
   selected = file;
   $('#file-name').textContent = file.name;
   $('#file-detail').textContent = `${ext.toUpperCase()} · ${formatBytes(file.size)}`;
   zone.classList.add('hidden');
   $('#file-card').classList.remove('hidden');
   syncConvertButton();
-  setStatus('File ready to convert');
+  setStatus('fileReady');
 }
 function formatBytes(size) { return size < 1024 * 1024 ? `${(size / 1024).toFixed(0)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`; }
 function syncConvertButton() { $('#convert').disabled = !(selected && targetFile); }
+renderLanguage();
 $('#browse').addEventListener('click', (e) => { e.stopPropagation(); input.click(); });
 zone.addEventListener('click', () => input.click());
 zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') input.click(); });
 input.addEventListener('change', () => { if (input.files[0]) setFile(input.files[0]); });
-$('#remove').addEventListener('click', () => { selected = null; input.value = ''; zone.classList.remove('hidden'); $('#file-card').classList.add('hidden'); syncConvertButton(); setStatus('Choose a motion and target avatar'); });
+$('#remove').addEventListener('click', () => { selected = null; input.value = ''; zone.classList.remove('hidden'); $('#file-card').classList.add('hidden'); syncConvertButton(); setStatus('initialStatus'); });
 $('#target-browse').addEventListener('click', () => $('#target-file').click());
 $('#target-file').addEventListener('change', () => {
   const file = $('#target-file').files[0];
   if (!file) return;
-  if (!/\.(vrm|pmx|pmd)$/i.test(file.name)) return setStatus('Choose a .vrm, .pmx, or .pmd target model', 'error');
+  if (!/\.(vrm|pmx|pmd)$/i.test(file.name)) return setStatus('chooseModelFile', 'error');
   targetFile = file;
   $('#target-name').textContent = file.name;
   $('#target-info').classList.remove('hidden');
   $('#target-browse').classList.add('hidden');
   $('#model').value = file.name.replace(/\.(vrm|pmx|pmd)$/i, '').slice(0, 20);
   syncConvertButton();
-  setStatus(selected ? 'Motion and target model ready' : 'Target model ready; choose a motion');
+  setStatus(selected ? 'bothReady' : 'targetReady');
 });
 $('#target-remove').addEventListener('click', () => {
   targetFile = null;
@@ -93,7 +148,7 @@ $('#target-remove').addEventListener('click', () => {
   $('#target-info').classList.add('hidden');
   $('#target-browse').classList.remove('hidden');
   syncConvertButton();
-  setStatus('Choose a motion and target avatar');
+  setStatus('initialStatus');
 });
 for (const name of ['dragenter', 'dragover']) zone.addEventListener(name, (e) => { e.preventDefault(); zone.classList.add('dragover'); });
 for (const name of ['dragleave', 'drop']) zone.addEventListener(name, (e) => { e.preventDefault(); zone.classList.remove('dragover'); });
@@ -101,24 +156,24 @@ zone.addEventListener('drop', (e) => { const file = e.dataTransfer.files[0]; if 
 
 $('#convert').addEventListener('click', async () => {
   if (!selected || !targetFile) return;
-  const button = $('#convert'); button.disabled = true; button.innerHTML = 'Converting… <span class="spinner"></span>';
-  setStatus('Loading avatar and retargeting motion', 'working');
+  const button = $('#convert'); isConverting = true; button.disabled = true; $('.convert-label').textContent = t('converting');
+  setStatus('loading', 'working');
   try {
     const target = await loadTargetModel(targetFile);
     const fps = Number($('#fps').value);
     const scale = Number($('#scale').value);
-    if (!(scale > 0) || !Number.isFinite(scale)) throw new Error('Motion scale must be a positive number.');
+    if (!(scale > 0) || !Number.isFinite(scale)) { setStatus('invalidScale', 'error'); return; }
     const keys = await convertToVmdKeys(selected, target, { fps, scale });
     const bytes = makeVmd(keys, $('#model').value);
     const blob = new Blob([bytes], { type: 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${selected.name.replace(/\.[^.]+$/, '')}.vmd`; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setStatus(`Retargeted ${selected.name} · ${keys.length.toLocaleString()} VMD keys`, 'success');
+    setStatus('converted', 'success', { file: selected.name, count: keys.length.toLocaleString() });
   } catch (error) {
-    setStatus(error.message || 'Conversion failed. Check that the file is valid.', 'error');
+    setStatusRaw(error.message || t('conversionFailed'), 'error');
   } finally {
-    syncConvertButton(); button.innerHTML = 'Convert to VMD <span>→</span>';
+    isConverting = false; syncConvertButton(); $('.convert-label').textContent = t('convert');
   }
 });
 
