@@ -31,6 +31,9 @@ jobs:
         run: npm run build
         env:
           VITE_BASE_PATH: ${{ vars.PAGES_BASE_PATH }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+          GITHUB_ACTIONS: true
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
